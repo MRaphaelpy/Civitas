@@ -8,6 +8,7 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "ocorrencias")
@@ -24,6 +25,17 @@ public class Ocorrencia {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(unique = true, length = 12, updatable = false)
+    private String protocolo;
+
+    @PrePersist
+    private void gerarProtocolo() {
+        if (this.protocolo == null || this.protocolo.isBlank()) {
+            String uid = UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+            this.protocolo = "CIV-" + uid;
+        }
+    }
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String descricao;
 
@@ -39,6 +51,14 @@ public class Ocorrencia {
 
     @Column(name = "imagem_url", length = 500)
     private String imagemUrl;
+
+    @Lob
+    @Basic(fetch = FetchType.LAZY)
+    @Column(name = "imagem_dados")
+    private byte[] imagemDados;
+
+    @Column(name = "imagem_content_type", length = 100)
+    private String imagemContentType;
 
     @CreationTimestamp
     @Column(name = "data_criacao", nullable = false, updatable = false)

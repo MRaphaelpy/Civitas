@@ -11,7 +11,7 @@ import br.com.mraphaelpy.civitas.entity.enums.TipoOcorrencia;
 import br.com.mraphaelpy.civitas.exception.RecursoNaoEncontradoException;
 import br.com.mraphaelpy.civitas.exception.RegraDeNegocioException;
 import br.com.mraphaelpy.civitas.repository.OcorrenciaRepository;
-import com.opencsv.CSVWriter;
+import org.springframework.beans.factory.annotation.Value;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +37,9 @@ public class OcorrenciaService {
     private final ClassificacaoService classificacaoService;
     private final ImagemUploadService imagemUploadService;
 
+    @Value("${civitas.api.base-url:http://localhost:8080/api/v1/ocorrencias}")
+    private String ocorrenciasBaseUrl;
+
     @Transactional
     public OcorrenciaResponseDTO criar(OcorrenciaRequestDTO dto) {
         log.info("Criando nova ocorrência para telefone: {}", dto.getTelefoneUsuario());
@@ -60,7 +63,11 @@ public class OcorrenciaService {
         Ocorrencia ocorrencia = repository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Ocorrência", id));
 
-        String url = imagemUploadService.salvar(imagem);
+        ImagemUploadService.ImagemProcessada imagemProcessada = imagemUploadService.processar(imagem);
+        String url = ocorrenciasBaseUrl + "/" + id + "/imagem";
+
+        ocorrencia.setImagemDados(imagemProcessada.bytes());
+        ocorrencia.setImagemContentType(imagemProcessada.contentType());
         ocorrencia.setImagemUrl(url);
         Ocorrencia atualizada = repository.save(ocorrencia);
 
@@ -75,6 +82,23 @@ public class OcorrenciaService {
             repository.save(ocorrencia);
             log.info("URL de imagem vinculada à ocorrência ID {}: {}", id, imagemUrl);
         });
+    }
+
+    @Transactional
+    public void vincularImagemDados(Long id, byte[] imagemDados, String contentType) {
+        if (imagemDados == null || imagemDados.length == 0) {
+            return;
+        }
+
+        Ocorrencia ocorrencia = repository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Ocorrência", id));
+
+        ocorrencia.setImagemDados(imagemDados);
+        ocorrencia.setImagemContentType(contentType);
+        ocorrencia.setImagemUrl(ocorrenciasBaseUrl + "/" + id + "/imagem");
+        repository.save(ocorrencia);
+
+        log.info("Imagem em bytes vinculada à ocorrência ID {}", id);
     }
 
     @Transactional(readOnly = true)
@@ -126,24 +150,37 @@ public class OcorrenciaService {
     public String exportarCsv(StatusOcorrencia status, TipoOcorrencia tipo) {
         Specification<Ocorrencia> spec = construirSpecification(status, tipo, null, null);
         List<Ocorrencia> ocorrencias = repository.findAll(spec);
-        StringWriter sw = new StringWriter();
-        try (CSVWriter writer = new CSVWriter(sw)) {
-            writer.writeNext(new String[]{"id", "descricao", "tipo", "status", "latitude", "longitude",
-                    "imagemUrl", "telefoneUsuario", "enderecoAproximado", "dataCriacao", "dataAtualizacao"});
-            ocorrencias.forEach(o -> writer.writeNext(new String[]{
-                    String.valueOf(o.getId()), o.getDescricao(), o.getTipo().name(), o.getStatus().name(),
-                    o.getLatitude() != null ? String.valueOf(o.getLatitude()) : "",
-                    o.getLongitude() != null ? String.valueOf(o.getLongitude()) : "",
-                    o.getImagemUrl() != null ? o.getImagemUrl() : "",
-                    o.getTelefoneUsuario(),
-                    o.getEnderecoAproximado() != null ? o.getEnderecoAproximado() : "",
-                    o.getDataCriacao() != null ? o.getDataCriacao().toString() : "",
-                    o.getDataAtualizacao() != null ? o.getDataAtualizacao().toString() : ""
-            }));
+        StringBuilder csv = new StringBuilder();
+        csv.append("id,descricao,tipo,status,latitude,longitude,imagemUrl,telefoneUsuario,enderecoAproximado,dataCriacao,dataAtualizacao\n");
+
+        try {
+            for (Ocorrencia o : ocorrencias) {
+                csv.append(escapeCsv(String.valueOf(o.getId()))).append(',')
+                        .append(escapeCsv(o.getDescricao())).append(',')
+                        .append(escapeCsv(o.getTipo().name())).append(',')
+                        .append(escapeCsv(o.getStatus().name())).append(',')
+                        .append(escapeCsv(o.getLatitude() != null ? String.valueOf(o.getLatitude()) : "")).append(',')
+                        .append(escapeCsv(o.getLongitude() != null ? String.valueOf(o.getLongitude()) : "")).append(',')
+                        .append(escapeCsv(o.getImagemUrl() != null ? o.getImagemUrl() : "")).append(',')
+                        .append(escapeCsv(o.getTelefoneUsuario())).append(',')
+                        .append(escapeCsv(o.getEnderecoAproximado() != null ? o.getEnderecoAproximado() : "")).append(',')
+                        .append(escapeCsv(o.getDataCriacao() != null ? o.getDataCriacao().toString() : "")).append(',')
+                        .append(escapeCsv(o.getDataAtualizacao() != null ? o.getDataAtualizacao().toString() : ""))
+                        .append('\n');
+            }
         } catch (Exception e) {
             throw new RegraDeNegocioException("Erro ao gerar exportação CSV");
         }
-        return sw.toString();
+
+        return csv.toString();
+    }
+
+    private String escapeCsv(String value) {
+        if (value == null) {
+            return "";
+        }
+        String escaped = value.replace("\"", "\"\"");
+        return '"' + escaped + '"';
     }
 
     private void validarTransicaoDeStatus(StatusOcorrencia atual, StatusOcorrencia novo) {

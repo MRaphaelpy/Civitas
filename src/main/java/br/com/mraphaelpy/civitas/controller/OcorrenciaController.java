@@ -4,10 +4,10 @@ import br.com.mraphaelpy.civitas.dto.AtualizarStatusDTO;
 import br.com.mraphaelpy.civitas.dto.EstatisticasDTO;
 import br.com.mraphaelpy.civitas.dto.OcorrenciaRequestDTO;
 import br.com.mraphaelpy.civitas.dto.OcorrenciaResponseDTO;
+import br.com.mraphaelpy.civitas.entity.Ocorrencia;
 import br.com.mraphaelpy.civitas.entity.enums.StatusOcorrencia;
 import br.com.mraphaelpy.civitas.entity.enums.TipoOcorrencia;
 import br.com.mraphaelpy.civitas.repository.OcorrenciaRepository;
-import br.com.mraphaelpy.civitas.service.ImagemUploadService;
 import br.com.mraphaelpy.civitas.service.OcorrenciaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -18,9 +18,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -32,9 +29,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.net.MalformedURLException;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -46,11 +40,7 @@ import java.util.List;
 public class OcorrenciaController {
 
     private final OcorrenciaService service;
-    private final ImagemUploadService imagemUploadService;
     private final OcorrenciaRepository ocorrenciaRepository;
-
-    @Value("${civitas.upload.dir:uploads/imagens}")
-    private String uploadDir;
 
     @PostMapping
     @Operation(summary = "Registrar nova ocorrência",
@@ -122,29 +112,15 @@ public class OcorrenciaController {
         return ResponseEntity.ok(service.vincularImagem(id, imagem));
     }
 
-    @GetMapping("/imagens/{nomeArquivo:.+}")
-    @Operation(summary = "Servir imagem", description = "Retorna o arquivo de imagem salvo pelo upload.")
-    public ResponseEntity<Resource> serviarImagem(
-            @Parameter(description = "Nome do arquivo de imagem") @PathVariable String nomeArquivo) {
+    @GetMapping("/{id}/imagem")
+    @Operation(summary = "Servir imagem", description = "Retorna a imagem da ocorrência diretamente do banco de dados.")
+    public ResponseEntity<byte[]> servirImagem(
+            @Parameter(description = "ID da ocorrência") @PathVariable Long id) {
 
-        try {
-            Path caminho = Paths.get(uploadDir).toAbsolutePath().normalize().resolve(nomeArquivo);
-            Resource resource = new UrlResource(caminho.toUri());
-
-            if (!resource.exists() || !resource.isReadable()) {
-                return ResponseEntity.notFound().build();
-            }
-
-            String contentType = determinarContentType(nomeArquivo);
-            return ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(contentType))
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + nomeArquivo + "\"")
-                    .body(resource);
-
-        } catch (MalformedURLException e) {
-            log.error("URL de imagem inválida: {}", nomeArquivo);
-            return ResponseEntity.badRequest().build();
-        }
+        return ocorrenciaRepository.findById(id)
+                .filter(o -> o.getImagemDados() != null && o.getImagemDados().length > 0)
+                .map(this::respostaImagem)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @GetMapping("/geo/raio")
@@ -189,10 +165,14 @@ public class OcorrenciaController {
         return ResponseEntity.ok(service.listar(status, tipo, null, null, Pageable.unpaged()).getContent());
     }
 
-    private String determinarContentType(String nomeArquivo) {
-        String lower = nomeArquivo.toLowerCase();
-        if (lower.endsWith(".png")) return "image/png";
-        if (lower.endsWith(".webp")) return "image/webp";
-        return "image/jpeg";
+    private ResponseEntity<byte[]> respostaImagem(Ocorrencia ocorrencia) {
+        String contentType = ocorrencia.getImagemContentType();
+        if (contentType == null || contentType.isBlank()) {
+            contentType = MediaType.IMAGE_JPEG_VALUE;
+        }
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(ocorrencia.getImagemDados());
     }
 }

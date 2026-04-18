@@ -18,8 +18,11 @@ import java.time.LocalDateTime;
 @Schema(description = "Dados de retorno de uma ocorrência urbana")
 public class OcorrenciaResponseDTO {
 
-    @Schema(description = "ID único da ocorrência", example = "1")
+    @Schema(description = "ID único interno da ocorrência", example = "1")
     private Long id;
+
+    @Schema(description = "Protocolo público de acompanhamento", example = "CIV-A3F92B1C")
+    private String protocolo;
 
     @Schema(description = "Descrição do problema")
     private String descricao;

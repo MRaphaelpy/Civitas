@@ -1,27 +1,4 @@
-# ==============================================================
-# Stage 1 — Build
-# ==============================================================
-FROM eclipse-temurin:17-jdk-alpine AS builder
-
-WORKDIR /app
-
-# Copiar arquivos de dependências primeiro (cache layer)
-COPY pom.xml .
-COPY .mvn/ .mvn/
-COPY mvnw .
-
-# Tornar o mvnw executável e baixar dependências
-RUN chmod +x ./mvnw && \
-    ./mvnw dependency:go-offline -B --no-transfer-progress
-
-# Copiar código-fonte e compilar
-COPY src ./src
-RUN ./mvnw package -DskipTests -B --no-transfer-progress
-
-# ==============================================================
-# Stage 2 — Runtime (imagem mínima)
-# ==============================================================
-FROM eclipse-temurin:17-jre-alpine AS runtime
+FROM eclipse-temurin:17-jre-alpine
 
 LABEL maintainer="mraphaelpy"
 LABEL description="Civitas API — Plataforma de Participação Cidadã Digital"
@@ -32,16 +9,16 @@ RUN addgroup -S civitas && adduser -S civitas -G civitas
 
 WORKDIR /app
 
-# Copiar JAR do estágio anterior
-COPY --from=builder /app/target/*.jar civitas-api.jar
+# Copiar JAR (Assumindo que você usa o mvn package na sua máquina)
+COPY target/civitas-api-1.0.0.jar civitas-api.jar
 
-# Criar diretório de logs
-RUN mkdir -p /app/logs && chown -R civitas:civitas /app
+# Criar diretórios necessários e dar permissão
+RUN mkdir -p /app/logs /app/uploads/imagens && chown -R civitas:civitas /app
 
 # Trocar para usuário não-root
 USER civitas
 
-# Variáveis de ambiente padrão
+# Variáveis de ambiente
 ENV JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseContainerSupport"
 ENV SERVER_PORT=8080
 

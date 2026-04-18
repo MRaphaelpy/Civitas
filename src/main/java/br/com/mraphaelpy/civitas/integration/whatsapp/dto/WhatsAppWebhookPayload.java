@@ -50,6 +50,9 @@ public class WhatsAppWebhookPayload {
 
         @JsonProperty("messages")
         private List<Message> messages;
+
+        @JsonProperty("statuses")
+        private List<Status> statuses;
     }
 
     @Data
@@ -151,5 +154,47 @@ public class WhatsAppWebhookPayload {
 
         @JsonProperty("filename")
         private String filename;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class Status {
+        @JsonProperty("id")
+        private String id;
+
+        @JsonProperty("status")
+        private String status;
+
+        @JsonProperty("timestamp")
+        private String timestamp;
+
+        @JsonProperty("recipient_id")
+        private String recipientId;
+
+        @JsonProperty("errors")
+        private List<StatusError> errors;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class StatusError {
+        @JsonProperty("code")
+        private Integer code;
+
+        @JsonProperty("title")
+        private String title;
+
+        @JsonProperty("message")
+        private String message;
+
+        @JsonProperty("error_data")
+        private ErrorData errorData;
+    }
+
+    @Data
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class ErrorData {
+        @JsonProperty("details")
+        private String details;
     }
 }

@@ -2,18 +2,12 @@ package br.com.mraphaelpy.civitas.service;
 
 import br.com.mraphaelpy.civitas.exception.RegraDeNegocioException;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
-import java.util.UUID;
 
 @Slf4j
 @Service
@@ -24,44 +18,21 @@ public class ImagemUploadService {
     );
     private static final long TAMANHO_MAXIMO_BYTES = 10 * 1024 * 1024; 
 
-    @Value("${civitas.upload.dir:uploads/imagens}")
-    private String uploadDir;
-
-    @Value("${civitas.upload.base-url:http://localhost:8080/imagens}")
-    private String baseUrl;
-
-    public String salvar(MultipartFile arquivo) {
+    public ImagemProcessada processar(MultipartFile arquivo) {
         validarArquivo(arquivo);
 
-        String nomeArquivo = gerarNomeUnico(arquivo.getOriginalFilename());
-        Path destino = resolverCaminho(nomeArquivo);
-
         try {
-            Files.createDirectories(destino.getParent());
-            Files.copy(arquivo.getInputStream(), destino, StandardCopyOption.REPLACE_EXISTING);
-            log.info("Imagem salva: {}", destino.toAbsolutePath());
+            byte[] bytes = arquivo.getBytes();
+            String contentType = arquivo.getContentType();
+            String nomeOriginal = StringUtils.hasText(arquivo.getOriginalFilename())
+                    ? arquivo.getOriginalFilename()
+                    : "imagem";
+
+            return new ImagemProcessada(bytes, contentType, nomeOriginal);
         } catch (IOException e) {
-            log.error("Erro ao salvar imagem '{}': {}", nomeArquivo, e.getMessage(), e);
+            log.error("Erro ao processar imagem de upload: {}", e.getMessage(), e);
             throw new RegraDeNegocioException("Erro ao salvar imagem. Tente novamente.");
         }
-
-        return baseUrl + "/" + nomeArquivo;
-    }
-
-    public String salvarBytes(byte[] bytes, String extensao) {
-        String nomeArquivo = UUID.randomUUID() + "." + extensao;
-        Path destino = resolverCaminho(nomeArquivo);
-
-        try {
-            Files.createDirectories(destino.getParent());
-            Files.write(destino, bytes);
-            log.info("Imagem (bytes) salva: {}", destino.toAbsolutePath());
-        } catch (IOException e) {
-            log.error("Erro ao salvar imagem em bytes: {}", e.getMessage(), e);
-            throw new RegraDeNegocioException("Erro ao processar imagem recebida.");
-        }
-
-        return baseUrl + "/" + nomeArquivo;
     }
 
     private void validarArquivo(MultipartFile arquivo) {
@@ -78,12 +49,6 @@ public class ImagemUploadService {
         }
     }
 
-    private String gerarNomeUnico(String nomeOriginal) {
-        String extensao = StringUtils.getFilenameExtension(nomeOriginal);
-        return UUID.randomUUID() + (extensao != null ? "." + extensao.toLowerCase() : ".jpg");
-    }
-
-    private Path resolverCaminho(String nomeArquivo) {
-        return Paths.get(uploadDir).toAbsolutePath().normalize().resolve(nomeArquivo);
+    public record ImagemProcessada(byte[] bytes, String contentType, String nomeOriginal) {
     }
 }

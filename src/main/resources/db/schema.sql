@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS ocorrencias (
     latitude            DOUBLE PRECISION,
     longitude           DOUBLE PRECISION,
     imagem_url          VARCHAR(500),
+    imagem_dados        BYTEA,
+    imagem_content_type VARCHAR(100),
     data_criacao        TIMESTAMP           NOT NULL DEFAULT NOW(),
     data_atualizacao    TIMESTAMP,
     status              VARCHAR(20)         NOT NULL DEFAULT 'ABERTO',
