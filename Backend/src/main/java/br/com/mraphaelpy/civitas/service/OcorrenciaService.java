@@ -1,6 +1,7 @@
 package br.com.mraphaelpy.civitas.service;
 
 import br.com.mraphaelpy.civitas.dto.AtualizarStatusDTO;
+import br.com.mraphaelpy.civitas.dto.CancelarOcorrenciaDTO;
 import br.com.mraphaelpy.civitas.dto.OcorrenciaRequestDTO;
 import br.com.mraphaelpy.civitas.dto.OcorrenciaResponseDTO;
 import br.com.mraphaelpy.civitas.dto.StatusHistoricoDTO;
@@ -73,6 +74,13 @@ public class OcorrenciaService {
             if (coord != null) {
                 ocorrencia.setLatitude(coord.latitude());
                 ocorrencia.setLongitude(coord.longitude());
+            }
+        }
+
+        if (!latitudeInvalida && !longitudeInvalida && !StringUtils.hasText(ocorrencia.getEnderecoAproximado())) {
+            String endereco = geocodingService.obterEnderecoAproximado(ocorrencia.getLatitude(), ocorrencia.getLongitude());
+            if (StringUtils.hasText(endereco)) {
+                ocorrencia.setEnderecoAproximado(endereco);
             }
         }
 
@@ -211,6 +219,24 @@ public class OcorrenciaService {
         }
 
         return mapper.toResponseDTO(salva);
+    }
+
+    @Transactional
+    public OcorrenciaResponseDTO cancelar(Long id, CancelarOcorrenciaDTO dto) {
+        Ocorrencia ocorrencia = repository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Ocorrência", id));
+
+        if (ocorrencia.getStatus() == StatusOcorrencia.CANCELADO) {
+            throw new RegraDeNegocioException("Ocorrência já está cancelada.");
+        }
+
+        ocorrencia.setStatus(StatusOcorrencia.CANCELADO);
+        ocorrencia.setCanceladoPor(dto.getCanceladoPor());
+        ocorrencia.setMotivoCancelamento(dto.getMotivo());
+        ocorrencia.setDataCancelamento(LocalDateTime.now());
+
+        log.info("Ocorrência #{} cancelada por '{}'. Motivo: {}", id, dto.getCanceladoPor(), dto.getMotivo());
+        return mapper.toResponseDTO(repository.save(ocorrencia));
     }
 
     @Transactional(readOnly = true)
