@@ -17,20 +17,20 @@ public class BotFluxoService {
     private final BotMensagemService mensagemService;
     private final OcorrenciaService ocorrenciaService;
 
-    public String processar(BotInput input) {
+    public BotResposta processar(BotInput input) {
         String usuarioId = input.getUsuarioId();
         Plataforma pl = input.getPlataforma();
 
         if (sessaoService.isCancelamento(input.getTexto())) {
             sessaoService.encerrarSessao(usuarioId);
-            return mensagemService.obterMensagemCancelamento(pl);
+            return BotResposta.simples(mensagemService.obterMensagemCancelamento(pl));
         }
 
         SessaoBot sessao = sessaoService.obterSessao(usuarioId);
 
         if (sessao == null) {
             sessaoService.iniciarSessao(usuarioId);
-            return mensagemService.obterBoasVindas(pl);
+            return BotResposta.simples(mensagemService.obterBoasVindas(pl));
         }
 
         sessao.atualizar();
@@ -45,38 +45,49 @@ public class BotFluxoService {
         };
     }
 
-    private String processarEscolhaTipo(SessaoBot sessao, BotInput input) {
+    private BotResposta processarEscolhaTipo(SessaoBot sessao, BotInput input) {
         Plataforma pl = input.getPlataforma();
         TipoOcorrencia tipo = sessaoService.parsearOpcaoMenu(input.getTexto());
         if (tipo == null) {
             sessao.setTentativasInvalidas(sessao.getTentativasInvalidas() + 1);
-            return mensagemService.obterMensagemOpcaoInvalida(pl);
+            return BotResposta.simples(mensagemService.obterMensagemOpcaoInvalida(pl));
         }
         sessao.setTipoSelecionado(tipo);
         sessao.setTentativasInvalidas(0);
         sessao.setEstado(EstadoSessao.AGUARDANDO_LOCALIZACAO);
-        return mensagemService.obterMensagemPedeLocalizacao(tipo, pl);
+        String texto = mensagemService.obterMensagemPedeLocalizacao(tipo, pl);
+        return pl == Plataforma.TELEGRAM
+                ? BotResposta.comBotaoLocalizacao(texto)
+                : BotResposta.simples(texto);
     }
 
-    private String processarLocalizacao(SessaoBot sessao, BotInput input) {
+    private BotResposta processarLocalizacao(SessaoBot sessao, BotInput input) {
         Plataforma pl = input.getPlataforma();
-        if (input.getLatitude() != null && input.getLongitude() != null) {
+        boolean recebeuCoordenadas = input.getLatitude() != null && input.getLongitude() != null;
+
+        if (recebeuCoordenadas) {
             sessao.setLatitude(input.getLatitude());
             sessao.setLongitude(input.getLongitude());
             if (input.getEnderecoAproximado() != null) {
                 sessao.setEnderecoAproximado(input.getEnderecoAproximado());
             }
-        } else if (input.getTexto() != null) {
+        } else if (input.getTexto() != null && pl != Plataforma.TELEGRAM) {
             sessao.setEnderecoAproximado(input.getTexto());
         } else {
-            return mensagemService.obterMensagemLocalizacaoInvalida(pl);
+            String invalida = mensagemService.obterMensagemLocalizacaoInvalida(pl);
+            return pl == Plataforma.TELEGRAM
+                    ? BotResposta.comBotaoLocalizacao(invalida)
+                    : BotResposta.simples(invalida);
         }
         sessao.setTentativasInvalidas(0);
         sessao.setEstado(EstadoSessao.AGUARDANDO_FOTO);
-        return mensagemService.obterMensagemPedeFoto(pl);
+        String pedeFoto = mensagemService.obterMensagemPedeFoto(pl);
+        return recebeuCoordenadas && pl == Plataforma.TELEGRAM
+                ? BotResposta.removendoTeclado(pedeFoto)
+                : BotResposta.simples(pedeFoto);
     }
 
-    private String processarFoto(SessaoBot sessao, BotInput input) {
+    private BotResposta processarFoto(SessaoBot sessao, BotInput input) {
         Plataforma pl = input.getPlataforma();
         boolean temImagemUrl = input.getImagemUrl() != null;
         boolean temImagemBytes = input.getImagemDados() != null && input.getImagemDados().length > 0;
@@ -92,67 +103,67 @@ public class BotFluxoService {
 
         if (temImagemUrl || temImagemBytes) {
             sessao.setEstado(EstadoSessao.AGUARDANDO_DESCRICAO);
-            return mensagemService.obterMensagemPedeDescricaoOpcional(pl);
+            return BotResposta.simples(mensagemService.obterMensagemPedeDescricaoOpcional(pl));
         }
 
         if ("1".equals(resposta)) {
-            return mensagemService.obterMensagemEnvieFotoAgora(pl);
+            return BotResposta.simples(mensagemService.obterMensagemEnvieFotoAgora(pl));
         }
 
         if ("2".equals(resposta)) {
             sessao.setEstado(EstadoSessao.AGUARDANDO_DESCRICAO);
-            return mensagemService.obterMensagemPedeDescricaoOpcional(pl);
+            return BotResposta.simples(mensagemService.obterMensagemPedeDescricaoOpcional(pl));
         }
 
-        return mensagemService.obterMensagemFotoInvalida(pl);
+        return BotResposta.simples(mensagemService.obterMensagemFotoInvalida(pl));
     }
 
-    private String processarDescricao(SessaoBot sessao, BotInput input) {
+    private BotResposta processarDescricao(SessaoBot sessao, BotInput input) {
         Plataforma pl = input.getPlataforma();
         String resposta = normalizar(input.getTexto());
 
         if ("1".equals(resposta)) {
             sessao.setEstado(EstadoSessao.AGUARDANDO_DESCRICAO_TEXTO);
-            return mensagemService.obterMensagemDigiteDescricao(pl);
+            return BotResposta.simples(mensagemService.obterMensagemDigiteDescricao(pl));
         }
 
         if ("2".equals(resposta)) {
             sessao.setDescricaoFinal("Ocorrência registrada via bot.");
             sessao.setEstado(EstadoSessao.CONFIRMANDO);
-            return mensagemService.obterResumoConfirmacao(sessao, pl);
+            return BotResposta.simples(mensagemService.obterResumoConfirmacao(sessao, pl));
         }
 
-        return mensagemService.obterMensagemDescricaoOpcaoInvalida(pl);
+        return BotResposta.simples(mensagemService.obterMensagemDescricaoOpcaoInvalida(pl));
     }
 
-    private String processarDescricaoTexto(SessaoBot sessao, BotInput input) {
+    private BotResposta processarDescricaoTexto(SessaoBot sessao, BotInput input) {
         Plataforma pl = input.getPlataforma();
         String texto = input.getTexto() != null ? input.getTexto().trim() : null;
 
         if (texto == null || texto.isBlank()) {
-            return mensagemService.obterMensagemDescricaoInvalida(pl);
+            return BotResposta.simples(mensagemService.obterMensagemDescricaoInvalida(pl));
         }
 
         sessao.setDescricaoFinal(texto);
         sessao.setEstado(EstadoSessao.CONFIRMANDO);
-        return mensagemService.obterResumoConfirmacao(sessao, pl);
+        return BotResposta.simples(mensagemService.obterResumoConfirmacao(sessao, pl));
     }
 
     private String normalizar(String texto) {
         return texto == null ? "" : texto.trim().toLowerCase();
     }
 
-    private String processarConfirmacao(SessaoBot sessao, BotInput input, String usuarioId) {
+    private BotResposta processarConfirmacao(SessaoBot sessao, BotInput input, String usuarioId) {
         Plataforma pl = input.getPlataforma();
         String resposta = input.getTexto() != null ? input.getTexto().trim() : "";
 
         if ("1".equals(resposta)) {
-            return confirmarEPersistir(sessao, usuarioId, pl);
+            return BotResposta.simples(confirmarEPersistir(sessao, usuarioId, pl));
         } else if ("2".equals(resposta)) {
             sessaoService.encerrarSessao(usuarioId);
-            return mensagemService.obterMensagemCancelamento(pl);
+            return BotResposta.simples(mensagemService.obterMensagemCancelamento(pl));
         } else {
-            return mensagemService.obterMensagemConfirmacaoInvalida(pl);
+            return BotResposta.simples(mensagemService.obterMensagemConfirmacaoInvalida(pl));
         }
     }
 

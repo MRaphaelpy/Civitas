@@ -1,6 +1,7 @@
 package br.com.mraphaelpy.civitas.controller;
 
 import br.com.mraphaelpy.civitas.dto.AtualizarStatusDTO;
+import br.com.mraphaelpy.civitas.dto.CancelarOcorrenciaDTO;
 import br.com.mraphaelpy.civitas.dto.EstatisticasDTO;
 import br.com.mraphaelpy.civitas.dto.EstatisticasPeriodoDTO;
 import br.com.mraphaelpy.civitas.dto.HeatmapPontoDTO;
@@ -29,6 +30,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -193,6 +195,19 @@ public class OcorrenciaController {
             @RequestParam(required = false) StatusOcorrencia status,
             @RequestParam(required = false) TipoOcorrencia tipo) {
         return ResponseEntity.ok(service.listar(status, tipo, null, null, Pageable.unpaged()).getContent());
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Cancelar ocorrência", description = "Soft delete: marca como CANCELADO e registra responsável, motivo e data.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Ocorrência cancelada"),
+            @ApiResponse(responseCode = "404", description = "Não encontrada"),
+            @ApiResponse(responseCode = "422", description = "Já cancelada")
+    })
+    public ResponseEntity<OcorrenciaResponseDTO> cancelar(
+            @PathVariable Long id,
+            @Valid @RequestBody CancelarOcorrenciaDTO dto) {
+        return ResponseEntity.ok(service.cancelar(id, dto));
     }
 
     @GetMapping("/{id}/historico")
